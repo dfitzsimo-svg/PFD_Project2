@@ -26,3 +26,8 @@ LDL1117S33R (LDO)
 - Datasheet recommends placing input and output capacitors as close as possible to LDO
 - Too low of a capacitance out of the LDO would cause output voltage to be unstable
 - Use X5R or X7R ceramics. The datasheet calls this out specifically.
+
+
+Torque wrench
+max 2
+find maintenance report for torque in moog maintenance manual 

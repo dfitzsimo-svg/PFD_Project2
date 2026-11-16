@@ -49,4 +49,52 @@ Will have to first perform a test to see if the GPS module can run reliably on a
 
 - I have decided to make dedicated custom footprints for each part Instead of just using pin headers. I believe this will make it easy place each component on the PCB, allowing for a smaller PCB in general. I also think this will lower the risk of me making any mistakes when designing the PCB.
 
-- Instead of using pin headers, I will be soldering each component to the board itself. I think this will look much better and cuts down on parts plus assembly time. 
+
+13/10/26
+
+- Ordered PCB and other components. Will finish CAD design while I wait for them
+
+20/10/26
+
+- PCB has arrived but I will need to wait for other components to come before I assemble
+
+24/10/26
+
+- Have printed the front plate that holds the screen, print went fine without a brim so will stick to this print setup for the rest of the parts.
+- Hole size for switch is perfect size but QNH knob hole will need to be redesigned to account for the alignment notch on the potentiometer, a smaller hole would also have a more sleek appearance. 
+
+25/10/26
+
+- Printed centre "Tub" piece and came out with no issues.
+- Have added diamond shaped cutout patterns to the backplate to allow for some airflow and lightness.
+- Backplate printed successfully.
+- Will add a small fillet to the edges of all future prints as there is some small warping around the sharp corners.
+
+27/10/26
+
+- I am happy that once I have a more settled design for the front plate, I will move to print the whole enclosure as one piece, will remove the need for the side bolts but      
+will need to add some custom supports for the overhang where the screen is.
+
+30/10/26
+
+- Have soldered the components onto the PCB successfully. Will do first testing tomorrow.
+- Have started a V2 branch on Onshape to merge parts together and finish off front plate tweaks.
+
+31/10/26
+
+- Battery and switch are working properly, however, screen seems to be glitching a lot, probably to do with the solder connections as it happens more as I move the wires around.
+
+- MPU is also not being picked up by the ESP but looks fine when testing its pins with multimeter.
+
+08/11/26
+
+- Have decided to buy some header pins and start over on another pcb as I believe the solder connections with the bare wire have too much interference.
+
+- Have improved the design of the front plate which now includes a recessed area to hide the screen surroundings, a better shaped cutuout for the QNH knob and better fitting screen attachment pins.
+
+- I have also designed the lid for the enclosure which uses a tongue and hook mechanism. I have done some calcs to estimate the thickness and length ill need for the hook but as this is my first compliant mechanism ive designed, it will probably take some test pieces to get right first. 
+
+
+
+
+
