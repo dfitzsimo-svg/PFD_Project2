@@ -92,7 +92,26 @@ will need to add some custom supports for the overhang where the screen is.
 
 - Have improved the design of the front plate which now includes a recessed area to hide the screen surroundings, a better shaped cutuout for the QNH knob and better fitting screen attachment pins.
 
-- I have also designed the lid for the enclosure which uses a tongue and hook mechanism. I have done some calcs to estimate the thickness and length ill need for the hook but as this is my first compliant mechanism ive designed, it will probably take some test pieces to get right first. 
+- I have also designed the lid for the enclosure which uses a tongue and hook mechanism. I have done some calcs to estimate the thickness and length ill need for the hook but as this is my first compliant mechanism I've designed, it will probably take some test pieces to get right first. 
+
+13/11/26
+
+- Have soldered the headers and SMD components onto new board and have encountered no problems It is also a lot easier being able to swap components in and out each time.
+
+- Screen is noticeably more smooth now with the better solder connections due to better cleaning and use of solder paste.
+
+
+16/11/26
+
+- I have encountered the same issue as last week whereby I loose my I2C bus and the screen starts glitching. When using a multimeter to test the SDA and SCL pins on the esp, there seems to be some leakage between them. I am going to let the board overnight to dry in case some IPA I used hasn't evaporated yet.
+
+17/11/26
+
+- After coming back to the board a day later, everything works fine so I am thinking my theory about IPA was correct.
+
+- The issue has come up again. I performed an alternating high low test with SDA and SCL pins and it looks like the SCL pin is pulling the SDA slightly low when SDA is commanded to high and SCL to low. The confusing part is that this issue seemed to be fixed with some cleaning but then broke again once I flash a new codebase to the ESP.
+
+- I am thinking this may be caused by a problem known as "bus lock up" where essentially, when I am flashing new code the sensor can get stuck partway through a byte. It keeps holding SDA low while it waits for clock pulses that never come.
 
 
 

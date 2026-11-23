@@ -11,14 +11,11 @@
 #include "tape_boxes.h"
 #include "curved_scales.h"
 
-//This is the newest code
 TFT_eSPI tft = TFT_eSPI();
 TFT_eSprite centerBand = TFT_eSprite(&tft);
 
 Adafruit_BMP280 bmp;
 bool bmpOK = false;
-
-
 
 //float seaLevelhPa = 1013; //hPa
 float seaLevelhPa = 1013.25; //hPa - now set by the QNH pot (see readQnhPot)
@@ -131,7 +128,7 @@ float readRawPitchDeg() {
   mpu.getEvent(&a, &g, &temp);
 
   // Y axis as the tilt axis (rotated 90 deg from the original X).
-  return -atan2(a.acceleration.x,
+  return atan2(a.acceleration.x,
                 sqrt(a.acceleration.y * a.acceleration.y +
                      a.acceleration.z * a.acceleration.z))
          * 180.0 / PI;
@@ -319,8 +316,8 @@ void setup() {
     Serial.println(" deg");
   }
 
-  gpsSerial.begin(9600, SERIAL_8N1, 16, 17);
-  Serial.println("GPS serial started on UART2 (RX=16, TX=17)");
+  //gpsSerial.begin(9600, SERIAL_8N1, 16, 17);
+  //Serial.println("GPS serial started on UART2 (RX=16, TX=17)");
 
     // QNH pot - read it once now so the first frame shows the right setting
   analogReadResolution(12);                          // 0..4095
@@ -400,17 +397,17 @@ void loop() {
   // Diagnostic: print GPS status once a second so we can see whether
   // the module is talking to us at all.
   static unsigned long lastGpsDebugMs = 0;
-  // if (nowMs - lastGpsDebugMs >= 1000) {  
-  //   lastGpsDebugMs = nowMs;
-  //   Serial.print("GPS chars: ");
-  //   Serial.print(gps.charsProcessed());
-  //   Serial.print("   sats: ");
-  //   Serial.print(gps.satellites.value());
-  //   Serial.print("   fix: ");
-  //   Serial.print(gps.location.isValid() ? "YES" : "no");
-  //   Serial.print("   speed valid: ");
-  //   Serial.println(gps.speed.isValid() ? "YES" : "no");
-  // }
+  if (nowMs - lastGpsDebugMs >= 1000) {
+    lastGpsDebugMs = nowMs;
+    //Serial.print("GPS chars: ");
+    //Serial.print(gps.charsProcessed());
+    //Serial.print("   sats: ");
+    //Serial.print(gps.satellites.value());
+    //Serial.print("   fix: ");
+    //Serial.print(gps.location.isValid() ? "YES" : "no");
+    //Serial.print("   speed valid: ");
+    //Serial.println(gps.speed.isValid() ? "YES" : "no");
+  }
 
   // ---- Frame cap (~30fps) ----
   if (nowMs - lastFrameMs < FRAME_INTERVAL_MS) return;
