@@ -1,10 +1,2 @@
-PFD Project current tasks:
 
-Make SVG schematic from Claude
-
-Research making prototyping board:
-Look for 3d printable harnesses
-
-Finalise decisions on IMU, screen and esp s3?
-With official looking documentation 
 
