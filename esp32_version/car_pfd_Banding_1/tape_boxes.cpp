@@ -2,14 +2,6 @@
 
 #include "tape_boxes.h"
 
-void drawTapeBox(TFT_eSPI &tft, int tapeLeft, int tapeTop, int tapeWidth, int tapeHeight,
-    int boxWidth, int boxHeight, uint16_t fillColour, uint16_t outlineColour) {
-    int x = tapeLeft;
-    int y = tapeTop + (tapeHeight - boxHeight) / 2;
-    tft.fillRect(x, y, boxWidth, boxHeight, fillColour);
-    tft.drawRect(x, y, boxWidth, boxHeight, outlineColour);
-}
-
 void drawSpeedTapeValues(TFT_eSPI &tft, int tapeLeft, int tapeTop, int tapeWidth, int tapeHeight,
     float currentSpeed, int boxWidth, int boxHeight, int step, int lineSpacing,
     uint16_t textColour, uint16_t fillColour, uint16_t outlineColour) {
