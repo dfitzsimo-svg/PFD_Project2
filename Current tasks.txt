@@ -1,0 +1,12 @@
+Current tasks:
+
+- Give 1 mm clearnece to front plate corner pieces
+
+- Make V2 CAD
+
+- Bring in two 10k Ohm resistors, connect:
+Screen pin	Connect to
+13 CTP_INT	GPIO35 (spare, input-only)
+11 CTP_RST	3.3 V through a 10k resistor, which keeps the touch chip running
+
+

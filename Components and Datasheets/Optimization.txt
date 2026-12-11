@@ -1,9 +1,26 @@
-optimization:
+To do list
 
-1) Remove giant circle at bottom to generate heading arc
+Select and order button
 
-2) Add frame cap
+Three mode function:
+Controls with one button and one pot
+	Short press	Long press	Pot
+PFD	next mode	(spare - re-level?)	QNH
+G-meter	next mode	reset peaks	scale
+Timer	next mode	arm / reset	(spare)
 
-3) Move colors and constants to globals — compute once in setup() or at file scope.
+PFD optimisation:
+-
 
-4) Skip draw calls for bands where content is entirely off-screen — several elements only appear in specific bands (APP/STD text only in band 0, triangles only in bands 0 and 3, etc). Band-skipping guards like triangles.cpp already uses would cut a lot of wasted work.
+
+G-meter optimisation:
+-
+
+0-60 timer:
+- Find out if can work with IMU only 
+
+
+3d-Printing:
+
+- Add 0.1 mm tolerance to front plate squares
+- All 3 pieces weigh 134 grams total

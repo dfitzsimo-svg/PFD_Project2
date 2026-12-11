@@ -20,3 +20,6 @@ git add .
 git commit -m "Describe what changed"
 git push
 
+Branches:
+Check which branch youre in: git branch
+Change branch: git checkout main or git checkout optimised

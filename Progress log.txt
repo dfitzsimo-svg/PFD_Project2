@@ -113,6 +113,67 @@ will need to add some custom supports for the overhang where the screen is.
 
 - I am thinking this may be caused by a problem known as "bus lock up" where essentially, when I am flashing new code the sensor can get stuck partway through a byte. It keeps holding SDA low while it waits for clock pulses that never come.
 
+18/11/26
+
+- Have ordered heat inserts for the mounting holes of the front plate. I found that screwing into the plastic would work okay first time but eventually would strip the threads easily. I have added more material to the side pins to support these inserts.
+
+- Added a chamfer to the 4 pins holding down the ESP as I found one had cracked at the bottom.
+
+20/11/26
+
+- Have started working on an alternative "G-meter" function which will be a separate function from the PFD and can be switched to using a button on top of the device. This kind of feature should greatly enhance the appeal of the device while adding zero cost. 
+
+21/11/26
+
+- I am designing the G-meter to be inspired by the kind in BMWs with a dot moving around in a circle representing longitudinal and lateral gs.
+
+- Will add in a section on the side to display peak G values.
+
+- Will need to reduce front mounting plate corner pieces width by 0.1 mm to stop front plate from bending when secured into position.
+
+24/11/26
+
+- Have also incorporated a separate variable target speed timer function. Now has three functions which will use a button press to switch between. QNH knob is now used for different purposes on each mode. For G-meter, it adjusts the scale and for the speed timer, it adjusts the target speed.
+
+- Have printed a new updated print with better clearances and some filleting for better strength of the board and screen mounting pins. 
+
+1/12/26
+
+- Have performed a heat insert test and I think 4.2 mm to 4.3 mm is best diameter for strength and ease of manufacturing. 
+
+- Have setup DashPilot.Contact@gmail.com and have bought domain name "DashPilot.ie
+
+- Have created the Instagram and am currently drafting my first uploads. 
+
+- Need to add in a hole next to esp in next print so you can power it from a usb cable. This could either go into the esp usb port or into the TP4056.
+
+05/12/26
+
+- Reconfigured the switch to now have the guard closed for "on" and open for "off". I think this looks way better and don't understand why they don't all come like this.
+
+- Need to add about 1 mm of clearance between front plate corner pieces and side wall of the tub as with no clearance, the front plate is getting bent.
+
+10/12/26
+
+- Have gotten the basic structure of the website up and running. Still need to add a lot of content to it before I make it public.
+
+- I have decided its time to make a second version of this device, for multiple reasons:
+   - A new display could improve smoothness and picture quality
+   - Mounting the PCB flat against the screen, using the same mounting holes would be a smaller and neater enclosure. Better for manufacturing time.
+   - I have realised the need for the device to be window mounted instead of simply resting on a flat dash. A lot of newer cars have big centre screens which would block the
+     device on the dash.
+
+- I need to decide and order a new screen, a button for the mode switching and test these before designing the V2 PCB.
+
+
+
+
+
+
+
+
+
+
 
 
 
