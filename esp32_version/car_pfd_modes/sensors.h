@@ -31,6 +31,11 @@ unsigned long sensorSpeedTimeMs();   // millis() when that speed arrived
 bool  sensorGpsHasFix();
 int   sensorSatellites();
 
+// ---- GPS-suggested QNH ----
+bool  sensorGpsQnhReady();       // enough good samples for a reliable suggestion
+bool  sensorGpsQnhCollecting();  // has started, not ready yet
+float sensorGpsQnhHpa();         // the suggestion (hPa)
+
 // ---- G (G-meter / timer) ----
 float sensorGLong();             // smoothed, + = accelerating, - = braking
 float sensorGLat();              // smoothed, + = turning right

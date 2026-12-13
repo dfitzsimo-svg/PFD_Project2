@@ -22,8 +22,18 @@ void drawAttitudeMarks(TFT_eSPI &tft, int horizonLeft, int horizonTop, int horiz
         float x1 = horizonLeft + (horizonWidth - length) / 2.0;
         float x2 = x1 + length;
 
-        tft.drawLine((int)x1, (int)y, (int)x2, (int)y, colour);
-        tft.drawLine((int)x1, (int)y + 1, (int)x2, (int)y + 1, colour);
+        // floorf instead of (int): the same for positive numbers, but (int)
+        // rounds negative numbers towards zero, so a line that starts just
+        // above or left of a sprite's edge could land 1px out. Matters for
+        // the small dirty-rectangle sprites in display.cpp.
+        int ix1 = (int)floorf(x1);
+        int ix2 = (int)floorf(x2);
+        int iy  = (int)floorf(y);
+
+        tft.drawLine(ix1, iy, ix2, iy, colour);
+        tft.drawLine(ix1, iy + 1, ix2, iy + 1, colour);
+        //tft.drawLine((int)x1, (int)y, (int)x2, (int)y, colour);
+        //tft.drawLine((int)x1, (int)y + 1, (int)x2, (int)y + 1, colour);
 
         if (fabs(deg) == 10) {
             // Positive deg (nose up) draws ABOVE centre -> still sky (blue)
@@ -34,7 +44,8 @@ void drawAttitudeMarks(TFT_eSPI &tft, int horizonLeft, int horizonTop, int horiz
             tft.setTextColor(colour, bgForLabel);
             tft.setTextSize(1);
             tft.setTextDatum(MR_DATUM);
-            tft.drawString("10", (int)x1 - 4, (int)y);
+            tft.drawString("10", ix1 - 4, iy);
+            //tft.drawString("10", (int)x1 - 4, (int)y);
             tft.setTextDatum(TL_DATUM);
         }
     }

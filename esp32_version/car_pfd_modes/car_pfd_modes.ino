@@ -1,6 +1,9 @@
 // car_pfd_modes.ino - car-mounted 737-style PFD on ESP32 + ILI9488,
 // with three modes: PFD, G-meter and 0-XX km/h timer.
 //
+// MODE BUTTON (MODE_BTN_PIN in config.h):                          // NEW
+//   press -> next mode                                             // NEW
+//
 // KNOB (the old QNH pot, GPIO34):
 //   turn fully clockwise and hold ~0.5s  -> next mode
 //   turn fully anticlockwise and hold    -> previous mode
@@ -29,6 +32,15 @@
 enum Mode { MODE_PFD, MODE_GMETER, MODE_TIMER, NUM_MODES };
 static int mode = MODE_PFD;     // mode at power-up
 
+// ---- Mode button ----                                            // NEW
+// The interrupt only sets a flag; loop() does the actual switch.   // NEW
+static volatile bool modeBtnFlag = false;                           // NEW
+static unsigned long lastModeBtnMs = 0;                             // NEW
+
+static void IRAM_ATTR onModeBtn() {                                 // NEW
+  modeBtnFlag = true;                                               // NEW
+}                                                                   // NEW
+
 
 // Hand a mode its knob value (0..1). `active` = it's on screen, so it
 // may redraw; otherwise it just stores the setting.
@@ -53,6 +65,18 @@ static void exitMode(int m) {
   if (m == MODE_TIMER) timerExit();
 }
 
+// Move to the next (+1) or previous (-1) mode. Used by both the      // NEW
+// knob ends and the mode button, so they behave exactly the same.  // NEW
+static void switchMode(int dir) {                                   // NEW
+  applyKnob(mode, false);          // mode we're leaving gets its pre-sweep value back
+  exitMode(mode);
+  mode = (mode + dir + NUM_MODES) % NUM_MODES;
+  knobSelectMode(mode);
+  enterMode(mode);
+  Serial.print("Mode: ");
+  Serial.println(mode == MODE_PFD ? "PFD" : mode == MODE_GMETER ? "G-METER" : "TIMER");
+}                                                                   // NEW
+
 
 void setup() {
   Serial.begin(115200);
@@ -72,7 +96,12 @@ void setup() {
   knobChanged();                       // clear the start-up flag...
   applyKnob(MODE_PFD, false);          // ...and set QNH from the knob before the first draw
 
+  // Mode button - interrupt on the falling edge (press)            // NEW
+  pinMode(MODE_BTN_PIN, INPUT);                                     // NEW
+  attachInterrupt(digitalPinToInterrupt(MODE_BTN_PIN), onModeBtn, FALLING);  // NEW
+
   enterMode(mode);
+  modeBtnFlag = false;   // ignore anything that happened during boot   // NEW
 }
 
 
@@ -82,21 +111,33 @@ void loop() {
   // ---- Sensors - always running, whatever mode is on screen ----
   SensorEvents ev = sensorsUpdate(nowMs);
   if (ev.imu) {
+
     gmeterOnImu();                                   // peaks record in every mode
     if (mode == MODE_TIMER) timerOnImu(nowMs);
   }
   if (ev.speed && mode == MODE_TIMER) timerOnSpeed(sensorSpeedKmh(), sensorSpeedTimeMs());
 
+  // ---- Mode button ----                                          // NEW
+  if (modeBtnFlag) {                                                // NEW
+    modeBtnFlag = false;                                            // NEW
+    if (nowMs - lastModeBtnMs > MODE_BTN_LOCKOUT_MS) {              // NEW
+      lastModeBtnMs = nowMs;                                        // NEW
+      switchMode(+1);                                               // NEW
+      return;                                                       // NEW
+    }                                                               // NEW
+  }                                                                 // NEW
+
   // ---- Knob ----
   int sw = knobUpdate(nowMs);
   if (sw != 0) {
-    applyKnob(mode, false);          // mode we're leaving gets its pre-sweep value back
-    exitMode(mode);
-    mode = (mode + sw + NUM_MODES) % NUM_MODES;
-    knobSelectMode(mode);
-    enterMode(mode);
-    Serial.print("Mode: ");
-    Serial.println(mode == MODE_PFD ? "PFD" : mode == MODE_GMETER ? "G-METER" : "TIMER");
+    switchMode(sw);                                                 // NEW
+    //applyKnob(mode, false);          // mode we're leaving gets its pre-sweep value back
+    //exitMode(mode);
+    //mode = (mode + sw + NUM_MODES) % NUM_MODES;
+    //knobSelectMode(mode);
+    //enterMode(mode);
+    //Serial.print("Mode: ");
+    //Serial.println(mode == MODE_PFD ? "PFD" : mode == MODE_GMETER ? "G-METER" : "TIMER");
     return;
   }
   if (knobChanged()) applyKnob(mode, true);

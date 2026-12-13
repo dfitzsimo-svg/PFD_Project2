@@ -125,7 +125,8 @@ int knobUpdate(unsigned long nowMs) {
 
 void knobSelectMode(int mode) {
   active   = mode;
-  locked   = true;
+  //locked   = true;
+  locked   = KNOB_PICKUP;          // see config.h - false = knob takes over straight away
   lockSide = 0;
   settled[active]  = value[active];
   candidate        = value[active];

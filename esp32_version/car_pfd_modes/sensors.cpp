@@ -29,7 +29,8 @@ static Vec3 upVec    = { 0, 0, 1 };
 static Vec3 fwdVec   = { 1, 0, 0 };
 static Vec3 rightVec = { 0, 1, 0 };
 
-static float pitchDeg = 0.0;      // smoothed
+static float pitchDeg = 0.0;      // what the PFD shows
+static Vec3  gyroBiasDeg = { 0, 0, 0 };   // gyro reading at rest (deg/s), measured at boot
 static float gLong    = 0.0;      // smoothed
 static float gLat     = 0.0;      // smoothed
 static float rawGLong = 0.0;
@@ -39,10 +40,39 @@ static bool  imuInitialised = false;
 // ---- Baro ----
 static float altitudeFt = 0.0;
 static float qnhHpa     = QNH_STD;
+static float baroHpa    = 0.0;          // latest corrected pressure (0 = none yet)
 
 // ---- GPS ----
 static float gpsSpeedKmh = 0.0;          // keeps last value if fix is lost
 static unsigned long gpsSpeedMs = 0;
+
+// GPS forward acceleration (m/s^2), worked out from the change in GPS speed.
+// Used to take the car's own acceleration out of the pitch calculation.
+static float gpsAccel = 0.0;
+static unsigned long gpsAccelMs = 0;     // millis() of the last update (0 = never)
+static float prevSpeedMps = 0.0;
+static double prevSpeedTimeS = -1.0;     // GPS time of day of that speed (-1 = none)
+
+// The accelerometer readings averaged over the same windows as the GPS
+// speed changes, and smoothed the same way, so the two line up in time
+// when one is subtracted from the other. (GPS acceleration arrives a few
+// hundred ms late - subtracting it from an up-to-the-moment accelerometer
+// reading gives a big wrong angle whenever the acceleration changes.)
+// Last ~1.3s of accelerometer readings (forward and up), so a window
+// can be picked out that lines up with each GPS speed change.
+struct ImuHist { unsigned long ms; float fwd, up; };
+static const int IMU_HIST_LEN = 64;      // 64 x 20ms = 1.28s
+static ImuHist imuHist[IMU_HIST_LEN];
+static int imuHistNext = 0;
+static float imuFwdMatched = 0.0, imuUpMatched = 0.0;
+static bool  imuMatchedInit = false;
+static float accelPitchGpsDeg = 0.0;     // accelerometer pitch with GPS acceleration removed (5Hz)
+
+// GPS-suggested QNH
+static double gpsQnhSum = 0.0;           // running total while collecting the first samples
+static float  gpsQnh = 0.0;              // current estimate (hPa)
+static int    gpsQnhSamples = 0;
+static unsigned long lastGpsQnhMs = 0;
 
 // ---- Read timers ----
 static unsigned long lastImuReadMs  = 0;
@@ -54,7 +84,8 @@ static unsigned long lastGpsDebugMs = 0;
 // IMU (MPU-6050) - pitch for the PFD, G for the G-meter and timer
 // =================================================================
 
-static Vec3 readAccel() {
+// Reads accelerometer (m/s^2) and gyro (converted to deg/s)
+static void readImu(Vec3 &acc, Vec3 &gyroDeg) {
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
 
@@ -68,8 +99,10 @@ static Vec3 readAccel() {
   }
 #endif
 
-  return { a.acceleration.x, a.acceleration.y, a.acceleration.z };
+  acc     = { a.acceleration.x, a.acceleration.y, a.acceleration.z };
+  gyroDeg = { g.gyro.x * 180.0f / (float)PI, g.gyro.y * 180.0f / (float)PI, g.gyro.z * 180.0f / (float)PI };
 }
+//static Vec3 readAccel() { ... return { a.acceleration.x, ... }; }   // old - accel only
 
 // Boot zeroing - replaces the old pitch-only level-on-boot.
 // Averages 1 second of readings: that's gravity, so it tells us which
@@ -79,13 +112,17 @@ static Vec3 readAccel() {
 static void zeroImu() {
   delay(200);   // let the 21Hz filter settle
 
-  Vec3 s = { 0, 0, 0 };
+  Vec3 s  = { 0, 0, 0 };
+  Vec3 gs = { 0, 0, 0 };
   for (int i = 0; i < CAL_SAMPLES; i++) {
-    Vec3 a = readAccel();
-    s.x += a.x; s.y += a.y; s.z += a.z;
+    Vec3 a, g;
+    readImu(a, g);
+    s.x  += a.x; s.y  += a.y; s.z  += a.z;
+    gs.x += g.x; gs.y += g.y; gs.z += g.z;   // gyro should read 0 at rest - whatever it reads is its offset
     delay(CAL_SAMPLE_DELAY_MS);
   }
   upVec = norm3(s);
+  gyroBiasDeg = { gs.x / CAL_SAMPLES, gs.y / CAL_SAMPLES, gs.z / CAL_SAMPLES };
 
   Vec3 f = { FWD_AXIS_X, FWD_AXIS_Y, FWD_AXIS_Z };
   float d = dot3(f, upVec);
@@ -122,7 +159,8 @@ static bool updateImu(unsigned long nowMs) {
   imuDt = (lastImuReadMs == 0) ? IMU_READ_INTERVAL_MS / 1000.0 : (nowMs - lastImuReadMs) / 1000.0;
   lastImuReadMs = nowMs;
 
-  Vec3 a = readAccel();
+  Vec3 a, g;
+  readImu(a, g);
   float aUp    = dot3(a, upVec);
   float aFwd   = dot3(a, fwdVec);
   float aRight = dot3(a, rightVec);
@@ -132,13 +170,64 @@ static bool updateImu(unsigned long nowMs) {
   rawGLong = aFwd / GRAVITY;
   float rawGLat = aRight / GRAVITY;
 
+#if PITCH_FUSION
+  // ---- Pitch = gyro + accelerometer (complementary filter) ----
+  // The accelerometer can't tell tilt from acceleration: speeding up at
+  // 0.3g looks exactly like a 17 degree nose-up tilt. So:
+  //  1. Take the car's real forward acceleration (from GPS speed) out of
+  //     the accelerometer's forward reading before working out the angle.
+  //  2. Follow the gyro (rotation rate - not fooled by acceleration) and
+  //     only let that corrected accelerometer angle pull it in slowly,
+  //     to stop the gyro drifting.
+  bool gpsAccelOK = sensorGpsHasFix() && gpsAccelMs != 0 &&
+                    (nowMs - gpsAccelMs) < GPS_ACCEL_MAX_AGE_MS;
+
+  // Keep a history for the time-matched average (see updateGpsAccel)
+  imuHist[imuHistNext] = { nowMs, aFwd, aUp };
+  imuHistNext = (imuHistNext + 1) % IMU_HIST_LEN;
+
+  // With GPS: the time-matched, acceleration-free angle (updated 5x a second).
+  // Without: the plain accelerometer angle, acceleration and all.
+  float accelPitchDeg = gpsAccelOK ? accelPitchGpsDeg : rawPitchDeg;
+  //float aFwdCorr = gpsAccelOK ? aFwd - gpsAccel : aFwd;   // first try - not time-matched
+  //float accelPitchDeg = atan2(aFwdCorr, aUp) * 180.0 / PI;
+
+  // Nose-up rotation rate = rotation about the car's side-to-side axis
+  Vec3 gc = { g.x - gyroBiasDeg.x, g.y - gyroBiasDeg.y, g.z - gyroBiasDeg.z };
+  float pitchRateDeg = GYRO_PITCH_SIGN * dot3(gc, rightVec);
+
+  // Without GPS the accelerometer still contains the acceleration, so
+  // trust it even less (longer time constant)
+  float tau   = gpsAccelOK ? PITCH_ACCEL_TAU_S : PITCH_ACCEL_TAU_NOGPS_S;
+  float alpha = tau / (tau + imuDt);
+
+#if DEBUG_PITCH
+  static int dn = 0;
+  if (++dn >= 10) {   // 5 times a second
+    dn = 0;
+    Serial.print("pitch "); Serial.print(pitchDeg, 1);
+    Serial.print("  accel-only "); Serial.print(rawPitchDeg, 1);
+    Serial.print("  accel-corrected "); Serial.print(accelPitchDeg, 1);
+    Serial.print("  gyro rate "); Serial.print(pitchRateDeg, 1);
+    Serial.print("  gpsAccel "); Serial.print(gpsAccelOK ? gpsAccel : 0.0, 2);
+    Serial.println(gpsAccelOK ? "" : " (no GPS)");
+  }
+#endif
+#else
+  (void)g;
+#endif
+
   if (!imuInitialised) {
     pitchDeg = rawPitchDeg;
     gLong = rawGLong;
     gLat  = rawGLat;
     imuInitialised = true;
   } else {
-    pitchDeg += PITCH_SMOOTHING * (rawPitchDeg - pitchDeg);
+#if PITCH_FUSION
+    pitchDeg = alpha * (pitchDeg + pitchRateDeg * imuDt) + (1.0 - alpha) * accelPitchDeg;
+#else
+    pitchDeg += PITCH_SMOOTHING * (rawPitchDeg - pitchDeg);   // old: accelerometer only
+#endif
     gLong    += G_SMOOTHING * (rawGLong - gLong);
     gLat     += G_SMOOTHING * (rawGLat  - gLat);
   }
@@ -170,8 +259,26 @@ static void updateBaro(unsigned long nowMs) {
   if (!bmpOK || nowMs - lastBaroReadMs < BARO_READ_INTERVAL_MS) return;
   lastBaroReadMs = nowMs;
 
-  float altM = bmp.readAltitude(qnhHpa);
-  if (!isnan(altM)) altitudeFt = altM * 3.28084;
+  //float altM = bmp.readAltitude(qnhHpa);
+  //if (!isnan(altM)) altitudeFt = altM * 3.28084;
+
+  // Read the pressure ourselves so a calibration offset can be added
+  // (BARO_OFFSET_HPA in config.h), then the same formula the Adafruit
+  // library uses inside readAltitude().
+  float rawHpa = bmp.readPressure() / 100.0;          // Pa -> hPa
+  if (isnan(rawHpa) || rawHpa <= 0) return;
+  float hpa  = rawHpa + BARO_OFFSET_HPA;
+  baroHpa    = hpa;                                    // kept for the GPS QNH estimate
+  float altM = 44330.0 * (1.0 - pow(hpa / qnhHpa, 0.1903));
+  altitudeFt = altM * 3.28084;
+
+#if DEBUG_BARO
+  Serial.print("Baro raw: ");    Serial.print(rawHpa, 2);
+  Serial.print(" hPa  corrected: "); Serial.print(hpa, 2);
+  Serial.print(" hPa  QNH: ");   Serial.print(qnhHpa, 2);
+  Serial.print("  alt: ");       Serial.print(altitudeFt, 0);
+  Serial.println(" ft");
+#endif
 }
 
 
@@ -217,6 +324,107 @@ static void beginGps() {
   Serial.println("GPS started on UART2 (RX=16, TX=17), 5Hz");
 }
 
+// ---- GPS forward acceleration ----
+// Change in speed / change in time. The time comes from the GPS's own
+// clock (in the same RMC sentence as the speed) rather than millis(),
+// because a long PFD frame can delay when we read it by tens of ms,
+// which would be a big error over a 200ms gap.
+static void updateGpsAccel() {
+  if (!gps.time.isValid() || !sensorGpsHasFix()) {
+    prevSpeedTimeS = -1.0;
+    imuMatchedInit = false;
+    return;
+  }
+
+  double t = gps.time.hour() * 3600.0 + gps.time.minute() * 60.0 +
+             gps.time.second() + gps.time.centisecond() / 100.0;
+  float v = gps.speed.mps();
+
+  if (prevSpeedTimeS >= 0.0) {
+    double dt = t - prevSpeedTimeS;
+    if (dt < 0) dt += 86400.0;                 // midnight
+    // Accelerometer averaged over the same stretch of time the GPS speed
+    // change covers. GPS reports each speed a little after it was
+    // measured (GPS_LATENCY_MS), so the window is shifted back by that.
+    unsigned long winEnd   = millis() - GPS_LATENCY_MS;
+    unsigned long winStart = winEnd - (unsigned long)(dt * 1000.0);
+    float fwdSum = 0.0, upSum = 0.0;
+    int n = 0;
+    for (int i = 0; i < IMU_HIST_LEN; i++) {
+      if (imuHist[i].ms == 0) continue;
+      long fromStart = (long)(imuHist[i].ms - winStart);
+      long fromEnd   = (long)(imuHist[i].ms - winEnd);
+      if (fromStart > 0 && fromEnd <= 0) {
+        fwdSum += imuHist[i].fwd;
+        upSum  += imuHist[i].up;
+        n++;
+      }
+    }
+
+    if (dt > 0.05 && dt < 1.0 && n > 0) {
+      float aRaw = (v - prevSpeedMps) / dt;
+
+      float fwdAvg = fwdSum / n;
+      float upAvg  = upSum  / n;
+      if (!imuMatchedInit) {
+        gpsAccel = aRaw;
+        imuFwdMatched = fwdAvg;
+        imuUpMatched  = upAvg;
+        imuMatchedInit = true;
+      } else {
+        // ...and smoothed exactly like the GPS acceleration
+        gpsAccel      += GPS_ACCEL_SMOOTHING * (aRaw   - gpsAccel);
+        imuFwdMatched += GPS_ACCEL_SMOOTHING * (fwdAvg - imuFwdMatched);
+        imuUpMatched  += GPS_ACCEL_SMOOTHING * (upAvg  - imuUpMatched);
+      }
+      // Forward reading minus the car's real acceleration = just the tilt
+      accelPitchGpsDeg = atan2(imuFwdMatched - gpsAccel, imuUpMatched) * 180.0 / PI;
+      gpsAccelMs = millis();
+    }
+  }
+  prevSpeedMps   = v;
+  prevSpeedTimeS = t;
+}
+
+// ---- GPS-suggested QNH ----
+// The altimeter turns pressure + QNH into altitude. Run it backwards with
+// the GPS altitude and you get the QNH that would make the altimeter
+// agree with GPS. GPS height is noisy (+-10m or so = +-1.2 hPa), so only
+// good fixes are used, one sample a second, averaged over a couple of
+// minutes. Works while driving - each sample pairs pressure and GPS
+// height from the same moment.
+static void updateGpsQnh(unsigned long nowMs) {
+  if (nowMs - lastGpsQnhMs < QNH_GPS_SAMPLE_MS) return;
+  lastGpsQnhMs = nowMs;
+
+  if (baroHpa <= 0) return;
+  if (!sensorGpsHasFix() || !gps.altitude.isValid() || gps.altitude.age() > 1500) return;
+  if ((int)gps.satellites.value() < QNH_GPS_MIN_SATS) return;
+  if (!gps.hdop.isValid() || gps.hdop.hdop() > QNH_GPS_MAX_HDOP) return;
+
+  float h = gps.altitude.meters();                         // above mean sea level
+  float q = baroHpa / pow(1.0 - h / 44330.0, 1.0 / 0.1903);
+  if (isnan(q) || q < QNH_MIN || q > QNH_MAX) return;      // nonsense - ignore
+
+  gpsQnhSamples++;
+  if (gpsQnhSamples <= QNH_GPS_AVG_SAMPLES) {
+    gpsQnhSum += q;                                        // plain average at first...
+    gpsQnh = gpsQnhSum / gpsQnhSamples;
+  } else {
+    gpsQnh += (q - gpsQnh) / QNH_GPS_AVG_SAMPLES;          // ...then a slow rolling average
+  }
+
+#if DEBUG_GPS_QNH
+  Serial.print("GPS QNH sample "); Serial.print(q, 1);
+  Serial.print("  avg "); Serial.print(gpsQnh, 1);
+  Serial.print("  (n="); Serial.print(gpsQnhSamples);
+  Serial.print(", GPS alt "); Serial.print(h, 1);
+  Serial.print(" m, sats "); Serial.print(gps.satellites.value());
+  Serial.print(", hdop "); Serial.print(gps.hdop.hdop(), 1);
+  Serial.println(")");
+#endif
+}
+
 // TinyGPSPlus needs to see every byte, so drain the buffer every loop.
 // Returns true when a new speed arrived.
 static bool updateGps(unsigned long nowMs) {
@@ -227,7 +435,10 @@ static bool updateGps(unsigned long nowMs) {
     gpsSpeedKmh = gps.speed.kmph();
     gpsSpeedMs  = millis();
     newSpeed = true;
+    updateGpsAccel();
   }
+
+  updateGpsQnh(nowMs);
 
 #if DEBUG_GPS
   if (nowMs - lastGpsDebugMs >= 1000) {
@@ -279,6 +490,10 @@ void sensorsSetQnh(float hpa) {
 }
 
 float sensorSpeedKmh()             { return gpsSpeedKmh; }
+
+bool  sensorGpsQnhReady()          { return gpsQnhSamples >= QNH_GPS_MIN_SAMPLES; }
+bool  sensorGpsQnhCollecting()     { return gpsQnhSamples > 0 && gpsQnhSamples < QNH_GPS_MIN_SAMPLES; }
+float sensorGpsQnhHpa()            { return gpsQnh; }
 unsigned long sensorSpeedTimeMs()  { return gpsSpeedMs; }
 bool  sensorGpsHasFix()            { return gps.location.isValid() && gps.location.age() < 2000; }
 int   sensorSatellites()           { return (int)gps.satellites.value(); }

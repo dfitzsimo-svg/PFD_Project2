@@ -20,9 +20,15 @@ void displayDrawStaticFrame(float qnhHpa, float speedKmh, float altitudeFt);
 // Baro setting in the top-right black bar ("STD" or e.g. "1009").
 void displayDrawBaroLabel(float qnhHpa);
 
+// GPS QNH prompt in the top bar (e.g. "SET 1021"). "" clears it.
+void displayDrawQnhPrompt(const char *text, uint16_t colour);
+
 // Redraws a tape only if its value has moved past its threshold.
 void displayUpdateTapes(float speedKmh, float altitudeFt);
 
 // Redraws the attitude window only if the horizon has moved at least
 // ATTITUDE_REDRAW_PX. Returns true if it actually redrew.
 bool displayUpdateAttitude(float pitchDeg);
+
+// Pixels sent by the most recent attitude redraw (for DEBUG_FRAME_TIMING)
+long displayLastAttitudePixels();
